@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>원의 넓이 구하기 시각화</title>
+    <!-- Tailwind CSS (스타일링 용도) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f0fdf4; /* 연한 민트 배경 */
+        }
+        
+        /* 슬라이스 애니메이션 설정 */
+        .slice-anim {
+            transition: transform 1s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-origin: 0px 0px; /* 조각의 꼭짓점을 기준으로 회전 및 이동 */
+        }
+
+        /* 라벨 애니메이션 설정 */
+        .label-fade {
+            transition: opacity 0.6s ease-in-out;
+        }
+
+        /* 커스텀 슬라이더 스타일 */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #d1d5db;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center text-gray-800">
+
+    <div class="max-w-4xl w-full bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100">
+        
+        <!-- 헤더 영역 -->
+        <div class="bg-blue-50 p-6 md:p-8 text-center border-b border-blue-100">
+            <h1 class="text-3xl md:text-4xl font-bold text-blue-800 mb-3">원의 넓이는 어떻게 구할까?</h1>
+            <p class="text-lg text-blue-600 font-medium">원을 잘게 쪼개어 이어 붙이면 어떤 도형이 되는지 확인해 보세요!</p>
+        </div>
+
+        <!-- 컨트롤 영역 -->
+        <div class="p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-8 items-center bg-gray-50 border-b border-gray-100">
+            <!-- 슬라이더 -->
+            <div class="flex flex-col space-y-4">
+                <div class="flex justify-between items-end">
+                    <label for="sliceSlider" class="text-lg font-bold text-gray-700">조각 개수 조절하기</label>
+                    <span class="text-2xl font-black text-blue-600" id="n-display">16 조각</span>
+                </div>
+                <input type="range" id="sliceSlider" min="4" max="100" step="2" value="16" class="w-full focus:outline-none">
+                <div class="flex justify-between text-sm text-gray-500 font-medium">
+                    <span>4조각 (크게)</span>
+                    <span>100조각 (잘게)</span>
+                </div>
+            </div>
+
+            <!-- 상태 전환 버튼 -->
+            <div class="flex flex-col space-y-3">
+                <p class="text-lg font-bold text-gray-700 text-center md:text-left">모양 변환하기</p>
+                <div class="flex space-x-4">
+                    <button id="btnCircle" class="flex-1 py-3 px-4 rounded-xl font-bold text-lg transition-all duration-300 ring-4 ring-blue-400 bg-blue-500 text-white shadow-md hover:bg-blue-600">
+                        원 (Circle)
+                    </button>
+                    <button id="btnRect" class="flex-1 py-3 px-4 rounded-xl font-bold text-lg transition-all duration-300 bg-gray-200 text-gray-600 hover:bg-gray-300">
+                        직사각형 (Rectangle)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 시각화 (캔버스) 영역 -->
+        <div class="relative w-full aspect-[2/1] bg-white overflow-hidden p-4">
+            <!-- 뷰박스를 사용하여 화면 크기에 맞게 자동 스케일링 -->
+            <svg id="canvas" viewBox="0 0 1000 500" class="w-full h-full drop-shadow-sm">
+                <defs>
+                    <!-- 화살표 마커 정의 -->
+                    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#4b5563" />
+                    </marker>
+                </defs>
+
+                <!-- 조각들이 그려질 그룹 -->
+                <g id="slicesGroup"></g>
+
+                <!-- 원 상태일 때 나타나는 라벨 -->
+                <g id="label-circle" class="label-fade" opacity="1">
+                    <!-- 반지름 선 -->
+                    <line x1="500" y1="250" x2="660" y2="250" stroke="#4b5563" stroke-width="2" stroke-dasharray="4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+                    <text x="580" y="240" text-anchor="middle" font-size="18" font-weight="bold" fill="#374151">반지름 (r)</text>
+                    <!-- 원주 설명 텍스트 -->
+                    <path id="curvePath" d="M 320 250 A 180 180 0 0 1 680 250" fill="transparent" stroke="none" />
+                    <text font-size="18" font-weight="bold" fill="#374151" text-anchor="middle">
+                        <textPath href="#curvePath" startOffset="50%">원주 (테두리 전체)</textPath>
+                    </text>
+                </g>
+
+                <!-- 직사각형 상태일 때 나타나는 라벨 -->
+                <g id="label-rect" class="label-fade" opacity="0">
+                    <!-- 세로(반지름) 라벨 -->
+                    <line id="rect-height-line" x1="0" y1="0" x2="0" y2="0" stroke="#4b5563" stroke-width="2" stroke-dasharray="4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+                    <text id="rect-height-text" x="0" y="0" text-anchor="middle" transform="rotate(-90)" font-size="18" font-weight="bold" fill="#374151">세로 = 반지름 (r)</text>
+                    
+                    <!-- 가로(원주의 1/2) 라벨 -->
+                    <line id="rect-width-line" x1="0" y1="0" x2="0" y2="0" stroke="#4b5563" stroke-width="2" stroke-dasharray="4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+                    <text id="rect-width-text" x="500" y="0" text-anchor="middle" font-size="18" font-weight="bold" fill="#374151">가로 = 원주의 1/2</text>
+                </g>
+            </svg>
+        </div>
+
+        <!-- 수학적 설명 패널 -->
+        <div class="bg-yellow-50 p-6 border-t border-yellow-100 flex flex-col md:flex-row justify-center items-center gap-4 text-lg">
+            <div class="flex items-center space-x-2">
+                <span class="px-3 py-1 bg-yellow-200 text-yellow-800 rounded-lg font-bold">직사각형의 넓이</span>
+                <span>=</span>
+                <span class="font-bold text-gray-700">가로 <span class="text-sm font-normal text-gray-500">(원주의 1/2)</span> × 세로 <span class="text-sm font-normal text-gray-500">(반지름)</span></span>
+            </div>
+            <span class="hidden md:inline font-bold text-gray-400">➡️</span>
+            <div class="flex items-center space-x-2">
+                <span class="px-3 py-1 bg-blue-200 text-blue-800 rounded-lg font-bold">원의 넓이</span>
+                <span>=</span>
+                <span class="font-bold text-gray-700">반지름 × 반지름 × π (원주율)</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 기본 상수 설정 (SVG 내부 좌표 기준)
+        const r = 160;          // 원의 반지름
+        const cx = 500;         // 원의 중심 X
+        const cy = 250;         // 원의 중심 Y
+        let isCircle = true;    // 현재 상태 (true: 원, false: 직사각형)
+        let currentN = 16;      // 현재 조각 개수
+
+        // DOM 요소 가져오기
+        const svgGroup = document.getElementById('slicesGroup');
+        const slider = document.getElementById('sliceSlider');
+        const nDisplay = document.getElementById('n-display');
+        const btnCircle = document.getElementById('btnCircle');
+        const btnRect = document.getElementById('btnRect');
+        
+        const labelCircle = document.getElementById('label-circle');
+        const labelRect = document.getElementById('label-rect');
+        const rectHeightLine = document.getElementById('rect-height-line');
+        const rectHeightText = document.getElementById('rect-height-text');
+        const rectWidthLine = document.getElementById('rect-width-line');
+        const rectWidthText = document.getElementById('rect-width-text');
+
+        // 파스텔 톤 색상 (노란색, 하늘색)
+        const colorEven = "#FBE488"; // 파스텔 노랑
+        const colorOdd = "#A1C9F2";  // 파스텔 하늘
+
+        // 단일 부채꼴(조각)의 SVG Path를 생성하는 함수
+        function createSlicePath(N) {
+            const theta = (Math.PI * 2) / N; // 한 조각의 각도 (라디안)
+            const startAngle = -theta / 2;
+            const endAngle = theta / 2;
+
+            // 조각이 아래를 향하도록(Y축 양의 방향) 좌표 계산
+            const x1 = r * Math.sin(startAngle);
+            const y1 = r * Math.cos(startAngle);
+            const x2 = r * Math.sin(endAngle);
+            const y2 = r * Math.cos(endAngle);
+
+            // SVG Path 명령어: (0,0)에서 시작 -> 호의 시작점 -> 호 그리기 -> (0,0)으로 닫기
+            // sweep-flag를 0으로 설정하여 밖으로 볼록한 호를 그림
+            return `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 0 0 ${x2} ${y2} Z`;
+        }
+
+        // 돔에 조각들을 생성하여 배치하는 함수
+        function initSlices() {
+            svgGroup.innerHTML = ''; // 기존 조각 초기화
+            const pathD = createSlicePath(currentN);
+            
+            const theta = (Math.PI * 2) / currentN;
+            // 겹치지 않고 정확히 맞물리게 하기 위한 가로/세로 간격 계산 (기하학적 정렬)
+            const stepX = r * Math.sin(theta / 2);
+            const stepY = r * Math.cos(theta / 2);
+
+            // 전체 형태가 중앙에 오도록 시작 좌표 계산
+            const startX = cx - ((currentN - 1) * stepX) / 2;
+            const rectY = cy - stepY / 2;               
+
+            // 라벨 위치 미리 업데이트
+            updateRectLabels(startX, rectY, stepX, stepY);
+
+            for (let i = 0; i < currentN; i++) {
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute("d", pathD);
+                
+                // 짝수, 홀수에 따라 색상 교차 적용
+                path.setAttribute("fill", i % 2 === 0 ? colorEven : colorOdd);
+                // 조각이 너무 많아지면 테두리를 얇게 하여 시인성 확보
+                path.setAttribute("stroke", "#ffffff");
+                path.setAttribute("stroke-width", currentN > 50 ? "0.3" : "1");
+                path.setAttribute("stroke-linejoin", "round");
+                path.classList.add('slice');
+
+                // 애니메이션 꼬임 방지를 위해 transform-origin 명시적 지정
+                path.style.transformOrigin = "0 0";
+
+                // 초기 위치 설정 (현재 모드에 맞춰 애니메이션 없이 즉시 배치)
+                if (isCircle) {
+                    const angle = i * (360 / currentN);
+                    path.style.transform = `translate(${cx}px, ${cy}px) rotate(${angle}deg)`;
+                } else {
+                    const x = startX + i * stepX;
+                    if (i % 2 === 0) {
+                        // 짝수 번째: 위를 향하도록 배치 (180도 회전)
+                        const y = rectY + stepY;
+                        path.style.transform = `translate(${x}px, ${y}px) rotate(180deg)`;
+                    } else {
+                        // 홀수 번째: 아래를 향하도록 배치 (0도 회전)
+                        const y = rectY;
+                        path.style.transform = `translate(${x}px, ${y}px) rotate(0deg)`;
+                    }
+                }
+
+                svgGroup.appendChild(path);
+            }
+
+            // 브라우저 렌더링 강제 업데이트 (초기 위치가 반영되도록 함)
+            void svgGroup.offsetWidth;
+
+            // 초기 위치가 잡힌 후, CSS transition 클래스 추가 (이후 변형부터 부드럽게 이동)
+            const slices = document.querySelectorAll('.slice');
+            slices.forEach(s => s.classList.add('slice-anim'));
+        }
+
+        // 원 <-> 직사각형 위치 변환 (애니메이션 발생)
+        function togglePositions() {
+            const slices = document.querySelectorAll('.slice');
+            
+            const theta = (Math.PI * 2) / currentN;
+            const stepX = r * Math.sin(theta / 2);
+            const stepY = r * Math.cos(theta / 2);
+
+            const startX = cx - ((currentN - 1) * stepX) / 2;
+            const rectY = cy - stepY / 2;
+
+            slices.forEach((path, i) => {
+                if (isCircle) {
+                    const angle = i * (360 / currentN);
+                    path.style.transform = `translate(${cx}px, ${cy}px) rotate(${angle}deg)`;
+                } else {
+                    const x = startX + i * stepX;
+                    if (i % 2 === 0) {
+                        const y = rectY + stepY;
+                        path.style.transform = `translate(${x}px, ${y}px) rotate(180deg)`;
+                    } else {
+                        const y = rectY;
+                        path.style.transform = `translate(${x}px, ${y}px) rotate(0deg)`;
+                    }
+                }
+            });
+
+            // 라벨 투명도 전환
+            labelCircle.setAttribute('opacity', isCircle ? '1' : '0');
+            labelRect.setAttribute('opacity', isCircle ? '0' : '1');
+
+            // 버튼 스타일 업데이트
+            if (isCircle) {
+                btnCircle.classList.replace('bg-gray-200', 'bg-blue-500');
+                btnCircle.classList.replace('text-gray-600', 'text-white');
+                btnCircle.classList.add('ring-4', 'ring-blue-400', 'shadow-md');
+                
+                btnRect.classList.replace('bg-blue-500', 'bg-gray-200');
+                btnRect.classList.replace('text-white', 'text-gray-600');
+                btnRect.classList.remove('ring-4', 'ring-blue-400', 'shadow-md');
+            } else {
+                btnRect.classList.replace('bg-gray-200', 'bg-blue-500');
+                btnRect.classList.replace('text-gray-600', 'text-white');
+                btnRect.classList.add('ring-4', 'ring-blue-400', 'shadow-md');
+                
+                btnCircle.classList.replace('bg-blue-500', 'bg-gray-200');
+                btnCircle.classList.replace('text-white', 'text-gray-600');
+                btnCircle.classList.remove('ring-4', 'ring-blue-400', 'shadow-md');
+            }
+        }
+
+        // 직사각형 모드일 때 라벨(화살표 및 텍스트) 위치 계산
+        function updateRectLabels(startX, rectY, stepX, stepY) {
+            const leftX = startX - stepX;
+            const rightX = startX + currentN * stepX;
+
+            // 높이 (세로) 라벨 (반지름 r의 길이만큼)
+            rectHeightLine.setAttribute('x1', leftX - 15);
+            rectHeightLine.setAttribute('y1', rectY + stepY - r);
+            rectHeightLine.setAttribute('x2', leftX - 15);
+            rectHeightLine.setAttribute('y2', rectY + stepY);
+            
+            // 텍스트 위치 및 회전 기준점 설정
+            rectHeightText.setAttribute('x', -(rectY + stepY - r/2));
+            rectHeightText.setAttribute('y', leftX - 30);
+
+            // 너비 (가로) 라벨 (전체 호의 너비)
+            rectWidthLine.setAttribute('x1', leftX); 
+            rectWidthLine.setAttribute('y1', rectY + r + 30);
+            rectWidthLine.setAttribute('x2', rightX); 
+            rectWidthLine.setAttribute('y2', rectY + r + 30);
+
+            rectWidthText.setAttribute('x', cx);
+            rectWidthText.setAttribute('y', rectY + r + 55);
+        }
+
+        // 이벤트 리스너: 슬라이더 조작
+        slider.addEventListener('input', (e) => {
+            currentN = parseInt(e.target.value);
+            nDisplay.textContent = `${currentN} 조각`;
+            initSlices(); // 슬라이더 조작 중에는 부드러운 전환 없이 즉각적으로 조각을 새로 그림
+        });
+
+        // 이벤트 리스너: 모드 변경 버튼
+        btnCircle.addEventListener('click', () => {
+            if (!isCircle) {
+                isCircle = true;
+                togglePositions();
+            }
+        });
+
+        btnRect.addEventListener('click', () => {
+            if (isCircle) {
+                isCircle = false;
+                togglePositions();
+            }
+        });
+
+        // 초기화 실행
+        initSlices();
+
+    </script>
+</body>
+</html>
